@@ -37,18 +37,18 @@ jobs:
       - name: Install the release tools
         run: npm ci --ignore-scripts --prefix .github/release
 
-      # Without a tag semantic-release would start at 1.0.0. A tag without a release means that an earlier run stopped between the two.
-      - name: Publish the missing release of the latest tag
+      # Without a tag semantic-release would start at 1.0.0, so the first run releases v0.1.0, the version in package.blood. A tag without a release means that an earlier run stopped between the two.
+      - name: Publish the first release, or the missing release of the latest tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tags="$(git tag --merged HEAD --sort=-version:refname)"
           tag="$(grep --extended-regexp --max-count=1 '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" || true)"
           if [ -z "$tag" ]; then
-            echo "::error::The history of main has no version tag. The first one, v0.1.0, is pushed by hand."
-            exit 1
-          fi
-          if answer="$(gh release view "$tag" 2>&1)"; then
+            gh release create v0.1.0 --target "$GITHUB_SHA" --title v0.1.0 --generate-notes
+            # GitHub made the tag there; the next step reads the tags of this checkout.
+            git tag v0.1.0 "$GITHUB_SHA"
+          elif answer="$(gh release view "$tag" 2>&1)"; then
             echo "$tag has its release."
           elif [ "$answer" = "release not found" ]; then
             gh release create "$tag" --verify-tag --title "$tag" --generate-notes
