@@ -7,3 +7,4 @@
 *.o
 *.obj
 /mi_prompt_eval_system
+node_modules/

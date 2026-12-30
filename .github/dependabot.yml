@@ -16,3 +16,19 @@ updates:
       prefix: build
       include: scope
     labels: []
+
+  - package-ecosystem: npm
+    # The tools of the release.
+    directories:
+      - /.github/release
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 0
+    groups:
+      npm:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+      include: scope
+    labels: []
