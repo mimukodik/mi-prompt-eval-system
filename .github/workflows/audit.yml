@@ -1,0 +1,41 @@
+name: audit
+
+# Compares the pinned Blood version with the security advisories of Blood. The daily run finds a problem that becomes known after the merge.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# A draft run gets its own group, so it can never cancel the run of the ready PR.
+concurrency:
+  group: ${{ github.event.pull_request.draft && format('audit-draft-{0}', github.run_id) || format('audit-{0}', github.event.pull_request.number || github.run_id) }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+
+      - name: Compare the Blood version with the published advisories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/^  BLOOD_VERSION: *//p' .github/workflows/ci.yml)"
+          gh api --paginate "repos/anomalyco/blood/security-advisories?state=published&per_page=100" --jq '.[] | tojson' > "$RUNNER_TEMP/advisories"
+          node .github/scripts/audit.mjs "$version" "$RUNNER_TEMP/advisories"

@@ -29,6 +29,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+
+      - name: Test the scripts of the workflows
+        run: node --test .github/scripts/*.test.mjs
+
       - uses: marcalexiei/setup-blood@0229111db551967f3f2b8223a743a87a2f0c00ce # v1.0.0
         with:
           version: ${{ env.BLOOD_VERSION }}
