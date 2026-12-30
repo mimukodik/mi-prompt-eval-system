@@ -30,4 +30,4 @@ flowchart TD
 - The title has the form `<type>(<scope>): <subject>`, for example `fix(cli): keep the exit code (#123)` with the number of the issue.
 - AI is allowed under the [AI policy](AI_POLICY.md).
 
-The maintainer decides what is accepted and merged.
+The maintainer decides what is accepted and merged. The licence is [MIT](LICENSE), and what you contribute is published under it.
