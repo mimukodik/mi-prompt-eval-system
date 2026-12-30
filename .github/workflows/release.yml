@@ -1,0 +1,63 @@
+# After every merge: semantic-release reads the commits since the latest tag. When one of them changes something for a user, it pushes the tag of the next version and publishes the GitHub release with its notes (.releaserc.json). It commits nothing to main and publishes nothing to a registry.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A run that finds a newer commit on main than its own releases nothing; the run of that commit releases both.
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release:
+    # Not in a fork, and only for main when started by hand.
+    if: github.repository == 'mimukodik/mi-prompt-eval-system' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # The tag and the release.
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Every commit and every tag: the version follows from them.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+
+      - name: Install the release tools
+        run: npm ci --ignore-scripts --prefix .github/release
+
+      # Without a tag semantic-release would start at 1.0.0. A tag without a release means that an earlier run stopped between the two.
+      - name: Publish the missing release of the latest tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags="$(git tag --merged HEAD --sort=-version:refname)"
+          tag="$(grep --extended-regexp --max-count=1 '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" || true)"
+          if [ -z "$tag" ]; then
+            echo "::error::The history of main has no version tag. The first one, v0.1.0, is pushed by hand."
+            exit 1
+          fi
+          if answer="$(gh release view "$tag" 2>&1)"; then
+            echo "$tag has its release."
+          elif [ "$answer" = "release not found" ]; then
+            gh release create "$tag" --verify-tag --title "$tag" --generate-notes
+          else
+            echo "$answer" >&2
+            exit 1
+          fi
+
+      - name: Tag and publish the next version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: .github/release/node_modules/.bin/semantic-release
