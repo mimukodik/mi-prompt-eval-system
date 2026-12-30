@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A draft run gets its own group, so it can never cancel the run of the ready PR.
+concurrency:
+  group: ${{ github.event.pull_request.draft && format('ci-draft-{0}', github.run_id) || format('ci-{0}', github.event.pull_request.number || github.run_id) }}
+  cancel-in-progress: true
+
+env:
+  BLOOD_VERSION: 0.0.28
+  # Blood records here what it has already checked and which tests passed. Given the
+  # store of an earlier run, it reruns only the tests that a change can reach.
+  BLOOD_DB: /home/runner/blood-db
+
+jobs:
+  check:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: marcalexiei/setup-blood@0229111db551967f3f2b8223a743a87a2f0c00ce # v1.0.0
+        with:
+          version: ${{ env.BLOOD_VERSION }}
+
+      # Pull requests only: main starts from an empty store, so everything runs there.
+      - name: Restore the Blood store
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BLOOD_DB }}
+          key: blood-db-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: blood-db-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}-
+
+      # Before the tests: `blood test` alone can lose cached passes (anomalyco/blood#5508).
+      - run: blood check --frozen .
+      - run: blood lint --frozen .
+      - run: blood test --frozen
+
+      - name: Save the Blood store
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BLOOD_DB }}
+          key: blood-db-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
