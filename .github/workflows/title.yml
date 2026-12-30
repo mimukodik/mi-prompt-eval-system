@@ -1,0 +1,34 @@
+name: title
+
+# The repository allows only squash merges, so the title of a pull request becomes the commit on main.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+# A draft run gets its own group, so it can never cancel the run of the ready PR.
+concurrency:
+  group: ${{ github.event.pull_request.draft && format('title-draft-{0}', github.run_id) || format('title-{0}', github.event.pull_request.number) }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      # Reads the current title, because a run that is started again keeps the title of its first event.
+      - name: Check the title as a commit message
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          title="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .title)"
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^()]+\))?!?: [^[:space:][:upper:]].*[^.]$'
+          if [[ ! "$title" =~ $pattern ]] || [ "${#title}" -gt 100 ]; then
+            echo "::error::The title needs the form <type>(<scope>): <subject>, with a lowercase start, no full stop at the end and at most 100 characters, for example: fix(cli): keep the exit code (#123)"
+            exit 1
+          fi
