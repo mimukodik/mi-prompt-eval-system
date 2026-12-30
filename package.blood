@@ -1,0 +1,5 @@
+Package {
+    name: "mi_prompt_eval_system"
+    version: "0.1.0"
+    entry: "mi_prompt_eval_system.main"
+}
